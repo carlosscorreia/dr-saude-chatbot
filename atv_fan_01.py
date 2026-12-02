@@ -12,23 +12,38 @@ opcoes_menu = [
     "Sair",
 ]
 
-especialidades = ["Clínico Geral", "Cardiologia", "Pediatria", "Dermatologia"]
-
-# horarios[i] guarda os horários livres de especialidades[i]
-horarios = [
-    ["08:00", "09:00", "10:00", "14:00"],
-    ["08:30", "13:00", "15:30"],
-    ["09:00", "11:00", "16:00"],
-    ["10:30", "14:30"],
-]
-
-# cada consulta fica salva como [nome, especialidade, horario, situacao]
-# situacao: "agendada", "realizada", "retorno", "retorno marcado" ou "retorno realizado"
-consultas = []
-
-# cada exame fica salvo como [protocolo, nome, situacao]
-# situacao: "em análise" ou "pronto"
-exames = []
+# Dicionário composto principal que centraliza todos os dados da clínica em um só lugar.
+# Cada chave principal guarda outro dicionário (aninhamento):
+# - "especialidades": {nome_especialidade: {"medico": str, "horarios": list}}
+# - "consultas": {codigo_consulta: {"nome": str, "especialidade": str, "horario": str, "situacao": str}}
+# - "exames": {protocolo: {"nome": str, "situacao": str}}
+# - "contadores": {"consulta": int, "exame": int} -> evita códigos repetidos mesmo após cancelamentos
+clinica = {
+    "especialidades": {
+        "Clínico Geral": {
+            "medico": "Dr. Carlos Mendes",
+            "horarios": ["08:00", "09:00", "10:00", "14:00"],
+        },
+        "Cardiologia": {
+            "medico": "Dra. Ana Paula",
+            "horarios": ["08:30", "13:00", "15:30"],
+        },
+        "Pediatria": {
+            "medico": "Dr. Lucas Ferreira",
+            "horarios": ["09:00", "11:00", "16:00"],
+        },
+        "Dermatologia": {
+            "medico": "Dra. Juliana Costa",
+            "horarios": ["10:30", "14:30"],
+        },
+    },
+    "consultas": {},
+    "exames": {},
+    "contadores": {
+        "consulta": 1001,
+        "exame": 1001,
+    },
+}
 
 
 def ler_numero(mensagem, maximo):
@@ -50,22 +65,25 @@ def ler_nome():
 
 
 def buscar_consultas(nome):
-    # Devolve as consultas marcadas no nome informado, sem diferenciar maiúsculas
-    encontradas = []
-    for consulta in consultas:
-        if consulta[0].lower() == nome.lower():
-            encontradas.append(consulta)
+    # Devolve um dicionário composto {codigo: dados_consulta} apenas com as consultas do paciente
+    encontradas = {}
+    for codigo, consulta in clinica["consultas"].items():
+        if consulta["nome"].lower() == nome.lower():
+            encontradas[codigo] = consulta
     return encontradas
 
 
-def escolher_horario(pos):
-    # Mostra os horários livres da especialidade e devolve o escolhido (ou None)
-    livres = horarios[pos]
+def escolher_horario(especialidade):
+    # Acessa dois níveis do dicionário composto: clinica -> "especialidades" -> especialidade
+    dados_esp = clinica["especialidades"][especialidade]
+    livres = dados_esp["horarios"]
+
+
     if len(livres) == 0:
-        print(f"\nNão há horários livres para {especialidades[pos]}.")
+        print(f"\nNão há horários livres para {especialidade}.")
         return None
 
-    print(f"\nHorários livres para {especialidades[pos]}:")
+    print(f"\nHorários livres para {especialidade} ({dados_esp['medico']}):")
     for i in range(len(livres)):
         print(f"[ {i + 1} ] - {livres[i]}")
     print("[ 0 ] - Voltar")
@@ -99,69 +117,88 @@ def area_administrativa():
             return
 
         elif escolha == 1:
+            consultas = clinica["consultas"]
             if len(consultas) == 0:
                 print("\nNenhuma consulta registrada.")
             else:
                 print("\nTodas as consultas:")
-                for consulta in consultas:
-                    print(f"- {consulta[0]} | {consulta[1]} | {consulta[2]} | {consulta[3]}")
+                # .items() retorna (codigo, dados) para cada consulta no dicionário composto
+                for codigo, consulta in consultas.items():
+                    print(
+                        f"- [{codigo}] {consulta['nome']} | {consulta['especialidade']} | "
+                        f"{consulta['horario']} | {consulta['situacao']}"
+                    )
 
         elif escolha == 2:
+            # Guarda os códigos das consultas que ainda aguardam atendimento
             pendentes = []
-            for consulta in consultas:
-                if consulta[3] in ["agendada", "retorno"]:
-                    pendentes.append(consulta)
+            for codigo, consulta in clinica["consultas"].items():
+                if consulta["situacao"] in ["agendada", "retorno"]:
+                    pendentes.append(codigo)
 
             if len(pendentes) == 0:
                 print("\nNão há consultas aguardando atendimento.")
             else:
                 print("\nConsultas aguardando atendimento:")
                 for i in range(len(pendentes)):
-                    print(f"[ {i + 1} ] - {pendentes[i][0]} | {pendentes[i][1]} | {pendentes[i][2]}")
+                    codigo = pendentes[i]
+                    c = clinica["consultas"][codigo]
+                    print(f"[ {i + 1} ] - [{codigo}] {c['nome']} | {c['especialidade']} | {c['horario']}")
                 print("[ 0 ] - Voltar")
 
                 num = ler_numero("Qual consulta foi realizada? ", len(pendentes))
                 if num != 0:
-                    consulta = pendentes[num - 1]
-                    if consulta[3] == "retorno":
-                        consulta[3] = "retorno realizado"
+                    codigo = pendentes[num - 1]
+                    consulta = clinica["consultas"][codigo]
+                    # Atualiza a chave "situacao" diretamente dentro do dicionário daquela consulta
+                    if consulta["situacao"] == "retorno":
+                        consulta["situacao"] = "retorno realizado"
                     else:
-                        consulta[3] = "realizada"
-                    print(f"\nAtendimento de {consulta[0]} registrado.")
+                        consulta["situacao"] = "realizada"
+                    print(f"\nAtendimento de {consulta['nome']} ({codigo}) registrado.")
 
         elif escolha == 3:
+            exames = clinica["exames"]
             if len(exames) == 0:
                 print("\nNenhum exame cadastrado.")
             else:
                 print("\nTodos os exames:")
-                for exame in exames:
-                    print(f"- Protocolo {exame[0]} | {exame[1]} | {exame[2]}")
+                for protocolo, dados in exames.items():
+                    print(f"- Protocolo {protocolo} | {dados['nome']} | {dados['situacao']}")
 
         elif escolha == 4:
             print()
             nome = ler_nome()
-            protocolo = str(1001 + len(exames))
-            exames.append([protocolo, nome, "em análise"])
+            protocolo = str(clinica["contadores"]["exame"])
+            clinica["contadores"]["exame"] += 1
+
+            # Grava um novo dicionário dentro de clinica["exames"] usando o protocolo como chave
+            clinica["exames"][protocolo] = {
+                "nome": nome,
+                "situacao": "em análise",
+            }
             print(f"\nProtocolo {protocolo} gerado para {nome}.")
 
         elif escolha == 5:
             em_analise = []
-            for exame in exames:
-                if exame[2] == "em análise":
-                    em_analise.append(exame)
+            for protocolo, dados in clinica["exames"].items():
+                if dados["situacao"] == "em análise":
+                    em_analise.append(protocolo)
 
             if len(em_analise) == 0:
                 print("\nNão há exames em análise.")
             else:
                 print("\nExames em análise:")
                 for i in range(len(em_analise)):
-                    print(f"[ {i + 1} ] - Protocolo {em_analise[i][0]} | {em_analise[i][1]}")
+                    protocolo = em_analise[i]
+                    print(f"[ {i + 1} ] - Protocolo {protocolo} | {clinica['exames'][protocolo]['nome']}")
                 print("[ 0 ] - Voltar")
 
                 num = ler_numero("Qual exame ficou pronto? ", len(em_analise))
                 if num != 0:
-                    em_analise[num - 1][2] = "pronto"
-                    print(f"\nResultado do protocolo {em_analise[num - 1][0]} liberado.")
+                    protocolo = em_analise[num - 1]
+                    clinica["exames"][protocolo]["situacao"] = "pronto"
+                    print(f"\nResultado do protocolo {protocolo} liberado.")
 
         input("\nAperte Enter para continuar...")
 
@@ -182,42 +219,53 @@ while continuar:
 
     if opcao == "1":
         print("\nMarcação de consultas\n")
+        especialidades = list(clinica["especialidades"].keys())
         for i in range(len(especialidades)):
-            print(f"[ {i + 1} ] - {especialidades[i]}")
+            esp = especialidades[i]
+            medico = clinica["especialidades"][esp]["medico"]
+            print(f"[ {i + 1} ] - {esp} ({medico})")
         print("[ 0 ] - Voltar")
 
         escolha = ler_numero("Escolha a especialidade: ", len(especialidades))
 
         if escolha != 0:
             especialidade = especialidades[escolha - 1]
-            hora = escolher_horario(escolha - 1)
+            hora = escolher_horario(especialidade)
 
             if hora is not None:
                 nome = ler_nome()
                 confirma = input(f"\nConfirmar {especialidade}, às {hora}, para {nome}? (s/n): ").strip().lower()
 
                 if confirma in ["s", "sim"]:
-                    consultas.append([nome, especialidade, hora, "agendada"])
-                    horarios[escolha - 1].remove(hora)
-                    print(f"\nConsulta marcada: {especialidade}, às {hora}, para {nome}.")
+                    codigo = f"C{clinica['contadores']['consulta']}"
+                    clinica["contadores"]["consulta"] += 1
+
+                    # Armazena a consulta no dicionário composto usando o código único como chave
+                    clinica["consultas"][codigo] = {
+                        "nome": nome,
+                        "especialidade": especialidade,
+                        "horario": hora,
+                        "situacao": "agendada",
+                    }
+                    # Remove o horário da lista interna da especialidade
+                    clinica["especialidades"][especialidade]["horarios"].remove(hora)
+                    print(f"\nConsulta {codigo} marcada: {especialidade}, às {hora}, para {nome}.")
                 else:
                     print("\nMarcação cancelada.")
 
     elif opcao == "2":
         protocolo = input("\nDigite o número do protocolo do exame: ").strip()
 
-        encontrado = None
-        for exame in exames:
-            if exame[0] == protocolo:
-                encontrado = exame
+        # .get() busca o protocolo dentro de clinica["exames"] e retorna None se não existir
+        encontrado = clinica["exames"].get(protocolo)
 
         if encontrado is None:
             print("\nProtocolo não encontrado. Confira o número no seu comprovante.")
-        elif encontrado[2] == "pronto":
-            print(f"\nO exame de {encontrado[1]} está pronto.")
+        elif encontrado["situacao"] == "pronto":
+            print(f"\nO exame de {encontrado['nome']} está pronto.")
             print("Pode retirar na recepção, de segunda a sexta, das 7h às 17h, com um documento com foto.")
         else:
-            print(f"\nO exame de {encontrado[1]} ainda está em análise. Tente de novo amanhã.")
+            print(f"\nO exame de {encontrado['nome']} ainda está em análise. Tente de novo amanhã.")
 
     elif opcao == "3":
         nome = input("\nDigite seu nome completo: ").strip()
@@ -225,10 +273,10 @@ while continuar:
 
         realizadas = []
         tem_retorno = False
-        for consulta in encontradas:
-            if consulta[3] == "realizada":
-                realizadas.append(consulta)
-            if consulta[3] == "retorno":
+        for codigo, consulta in encontradas.items():
+            if consulta["situacao"] == "realizada":
+                realizadas.append(codigo)
+            if consulta["situacao"] == "retorno":
                 tem_retorno = True
 
         if len(encontradas) == 0:
@@ -241,24 +289,35 @@ while continuar:
         else:
             print("\nConsultas realizadas:")
             for i in range(len(realizadas)):
-                print(f"[ {i + 1} ] - {realizadas[i][1]}, às {realizadas[i][2]}")
+                codigo = realizadas[i]
+                c = clinica["consultas"][codigo]
+                print(f"[ {i + 1} ] - [{codigo}] {c['especialidade']}, às {c['horario']}")
             print("[ 0 ] - Voltar")
 
             num = ler_numero("Para qual consulta deseja marcar o retorno? ", len(realizadas))
 
             if num != 0:
-                original = realizadas[num - 1]
-                pos = especialidades.index(original[1])
-                hora = escolher_horario(pos)
+                codigo_original = realizadas[num - 1]
+                original = clinica["consultas"][codigo_original]
+                especialidade = original["especialidade"]
+                hora = escolher_horario(especialidade)
 
                 if hora is not None:
-                    confirma = input(f"\nConfirmar retorno em {original[1]}, às {hora}? (s/n): ").strip().lower()
+                    confirma = input(f"\nConfirmar retorno em {especialidade}, às {hora}? (s/n): ").strip().lower()
 
                     if confirma in ["s", "sim"]:
-                        consultas.append([original[0], original[1], hora, "retorno"])
-                        horarios[pos].remove(hora)
-                        original[3] = "retorno marcado"
-                        print(f"\nRetorno marcado: {original[1]}, às {hora}. O retorno é gratuito.")
+                        novo_codigo = f"C{clinica['contadores']['consulta']}"
+                        clinica["contadores"]["consulta"] += 1
+
+                        clinica["consultas"][novo_codigo] = {
+                            "nome": original["nome"],
+                            "especialidade": especialidade,
+                            "horario": hora,
+                            "situacao": "retorno",
+                        }
+                        clinica["especialidades"][especialidade]["horarios"].remove(hora)
+                        original["situacao"] = "retorno marcado"
+                        print(f"\nRetorno {novo_codigo} marcado: {especialidade}, às {hora}. O retorno é gratuito.")
                     else:
                         print("\nRetorno não marcado.")
 
@@ -266,38 +325,47 @@ while continuar:
         nome = input("\nDigite seu nome completo: ").strip()
 
         ativas = []
-        for consulta in buscar_consultas(nome):
-            if consulta[3] in ["agendada", "retorno"]:
-                ativas.append(consulta)
+        for codigo, consulta in buscar_consultas(nome).items():
+            if consulta["situacao"] in ["agendada", "retorno"]:
+                ativas.append(codigo)
 
         if len(ativas) == 0:
             print("\nNão encontramos consultas agendadas nesse nome.")
         else:
             print("\nSuas consultas agendadas:")
             for i in range(len(ativas)):
-                print(f"[ {i + 1} ] - {ativas[i][1]}, às {ativas[i][2]} ({ativas[i][3]})")
+                codigo = ativas[i]
+                c = clinica["consultas"][codigo]
+                print(f"[ {i + 1} ] - [{codigo}] {c['especialidade']}, às {c['horario']} ({c['situacao']})")
             print("[ 0 ] - Voltar")
 
             escolha = ler_numero("Qual consulta deseja cancelar? ", len(ativas))
 
             if escolha != 0:
-                consulta = ativas[escolha - 1]
-                confirma = input(f"\nCancelar {consulta[1]}, às {consulta[2]}? (s/n): ").strip().lower()
+                codigo = ativas[escolha - 1]
+                consulta = clinica["consultas"][codigo]
+                confirma = input(f"\nCancelar {consulta['especialidade']}, às {consulta['horario']}? (s/n): ").strip().lower()
 
                 if confirma in ["s", "sim"]:
-                    consultas.remove(consulta)
-                    # o horário volta para a lista de livres da especialidade
-                    pos = especialidades.index(consulta[1])
-                    horarios[pos].append(consulta[2])
-                    horarios[pos].sort()
+                    # Remove a consulta diretamente pela chave no dicionário composto
+                    del clinica["consultas"][codigo]
 
-                    # se era um retorno, a consulta original volta a aceitar retorno
-                    if consulta[3] == "retorno":
-                        for outra in consultas:
-                            if outra[0] == consulta[0] and outra[1] == consulta[1] and outra[3] == "retorno marcado":
-                                outra[3] = "realizada"
+                    # Devolve o horário para a lista interna da especialidade e mantém ordenado
+                    especialidade = consulta["especialidade"]
+                    clinica["especialidades"][especialidade]["horarios"].append(consulta["horario"])
+                    clinica["especialidades"][especialidade]["horarios"].sort()
 
-                    print(f"\nConsulta cancelada. O horário das {consulta[2]} está livre de novo.")
+                    # Se era um retorno, a consulta original volta a aceitar retorno
+                    if consulta["situacao"] == "retorno":
+                        for outra in clinica["consultas"].values():
+                            if (
+                                outra["nome"] == consulta["nome"]
+                                and outra["especialidade"] == consulta["especialidade"]
+                                and outra["situacao"] == "retorno marcado"
+                            ):
+                                outra["situacao"] = "realizada"
+
+                    print(f"\nConsulta {codigo} cancelada. O horário das {consulta['horario']} está livre de novo.")
                 else:
                     print("\nA consulta foi mantida.")
 
